@@ -1,0 +1,1062 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Location Station: Help them find the correct Location</title>
+<style>
+  :root{
+    --w: 900px;
+    --h: 700px;
+    --bg:#f7fafc;
+    --accent:#333;
+    --muted:rgba(0,0,0,0.35);
+  }
+  body{
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    margin: 20px;
+    display:flex;
+    justify-content:center;
+    background: linear-gradient(#f1f7ff, #ffffff);
+    color: #222;
+  }
+  .container{
+    width: var(--w);
+    max-width: calc(100vw - 40px);
+    background: white;
+    border-radius:12px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.08);
+    padding: 18px;
+    position: relative;
+  }
+  h1{
+    text-align:center;
+    margin: 2px 0 8px 0;
+    font-size: 28px;
+    letter-spacing: 0.3px;
+  }
+  .top-row{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+  }
+  .left-col{
+    width: 65%;
+  }
+  .directions{
+    text-align:left;
+    margin-left: 4px;
+    color:#1a202c;
+    font-size: 15px;
+  }
+  .stars{
+    display:flex;
+    gap:6px;
+    align-items:center;
+    margin-right:6px;
+  }
+  .star{
+    width:34px;
+    height:34px;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    border-radius:6px;
+    background: linear-gradient(#fff,#f2f2f2);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    font-weight:700;
+    color: #bbb;
+    border: 1px solid rgba(0,0,0,0.06);
+  }
+  .star.active{
+    color: #fff;
+    background: linear-gradient(#f6b93b,#e39a13);
+    box-shadow: 0 4px 10px rgba(227,154,19,0.25);
+  }
+
+  .canvas-wrap{
+    margin-top: 12px;
+    display:flex;
+    justify-content:center;
+  }
+  canvas{
+    border-radius:8px;
+    background: transparent;
+  }
+
+  .controls{
+    margin-top: 12px;
+    display:flex;
+    gap:12px;
+    align-items:center;
+    justify-content:center;
+  }
+  .controls button{
+    padding: 10px 14px;
+    border-radius:8px;
+    border: none;
+    font-weight: 600;
+    cursor:pointer;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+  }
+  .btn-primary{ background:#2b8bf2; color:white; }
+  .btn-secondary{ background:#e2e8f0; color:#0b1220; }
+  .input-row{
+    margin-top:10px;
+    display:flex;
+    gap:8px;
+    align-items:center;
+    justify-content:center;
+  }
+  input[type="text"]{
+    padding:10px 12px;
+    font-size:16px;
+    border-radius:8px;
+    border:1px solid #d5dbe8;
+    width:220px;
+  }
+  .feedback{
+    margin-top:10px;
+    min-height:44px;
+    text-align:center;
+    color: #0b1220;
+    font-weight:600;
+  }
+
+  /* placeholder level2 screen */
+  .level2-screen{
+    display:none;
+    text-align:center;
+    padding:44px 12px;
+  }
+
+  /* small screens */
+  @media (max-width:900px){
+    :root{ --w: 100%; }
+    .left-col{ width:100%; }
+  }
+
+</style>
+</head>
+<body>
+  <div class="container" role="main">
+    <h1>Location Station: Help them find the correct Location</h1>
+
+    <div class="top-row">
+      <div class="left-col">
+        <div class="directions" id="directions">
+          <!-- Level directions inserted by JS -->
+        </div>
+      </div>
+
+      <div class="stars" aria-hidden="true" title="Level indicator">
+        <!-- Show star(s) -->
+        <div class="star active">★</div>
+        <div class="star">★</div>
+      </div>
+    </div>
+
+    <div class="canvas-wrap">
+      <canvas id="gameCanvas" width="900" height="700" aria-label="coordinate plane"></canvas>
+    </div>
+
+    <div class="controls" style="flex-direction:column; gap:10px;">
+      <div style="width:100%; display:flex; justify-content:center; gap:12px; align-items:center; flex-wrap:wrap;">
+        <div id="questionLabel" style="text-align:center; font-weight:700;">What are the coordinates of the litter box?</div>
+        <input id="coordInput" type="text" placeholder="(x, y) — use integers" aria-label="Coordinate input">
+        <button id="submitBtn" class="btn-primary">Submit</button>
+      </div>
+
+      <div style="display:flex; gap:12px; justify-content:center; width:100%;">
+        <button id="nextProblemBtn" class="btn-secondary">Next Problem</button>
+        <button id="nextLevelBtn" class="btn-secondary">Next Level</button>
+      </div>
+    </div>
+
+    <div class="feedback" id="feedback" aria-live="polite"></div>
+
+    <div class="level2-screen" id="level2">
+      <h2>Level 2 - Coming Soon</h2>
+      <p>This is a placeholder for Level 2. You have progressed! (In your final game you would load Level 2 content here.)</p>
+      <button id="returnToLevel1" class="btn-secondary">Return to Level 1</button>
+    </div>
+  </div>
+
+<script>
+/*
+  Location Station - Level 1 implementation
+  Grid: -10..10 both axes
+  Litter box randomly placed in quadrant 1 at integer gridpoint (1..10, 1..10)
+  Cat at origin (0,0). Only the cat moves.
+  Input: accept (x, y), x,y, x y etc.
+  Feedback: exact messages specified in the user prompt.
+*/
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d', { alpha: true });
+const W = canvas.width, H = canvas.height;
+const padding = 48; // border around graph
+const gridSize = 20; // pixels per grid square (we'll compute scale)
+const GRID_COUNT = 20; // -10..10 => 20 squares
+// Compute scale to fit -10..10 into canvas area
+const graphWidth = W - padding*2;
+const graphHeight = H - padding*2;
+const scale = Math.min(graphWidth / GRID_COUNT, graphHeight / GRID_COUNT);
+const origin = { x: padding + (GRID_COUNT/2)*scale, y: padding + (GRID_COUNT/2)*scale }; // pixel coords for (0,0)
+
+let litter = { gx: 4, gy: 3 }; // grid coordinates (integers)
+let cat = { gx: 0, gy: 0, x: origin.x, y: origin.y }; // cat pixel coords
+let correctCount = 0;
+let totalProblems = 0;
+let level = 1;
+
+// ----------------------
+// Level 2 state (added)
+// ----------------------
+let puppy = { x: origin.x, y: origin.y }; // pixel coords for puppy (starts at origin)
+let doghouse = { gx: 5, gy: 3 }; // grid coords for level2 target (will be randomized)
+
+// helper: place target for current level (keeps Level1 behavior intact)
+function placeRandomTargetForLevel(lvl){
+  if(lvl === 1){
+    // original behavior (litter in quadrant 1)
+    placeRandomLitter(); // existing function
+  } else {
+    // Level 2: doghouse anywhere but not on axes (integers)
+    function randNonZeroInt(a,b){
+      let v = 0;
+      while(v === 0) v = randInt(a,b);
+      return v;
+    }
+    doghouse.gx = randNonZeroInt(-10,10);
+    doghouse.gy = randNonZeroInt(-10,10);
+    // increment problem counter similar to placeRandomLitter
+    totalProblems++;
+  }
+}
+
+// draw doghouse (simple, larger & dominant)
+function drawDoghouse(gx, gy){
+  const p = g2p(gx, gy);
+  const size = scale * 1.6;
+  ctx.save();
+  ctx.translate(p.x - size/2, p.y - size/3);
+  // base
+  roundRect(ctx, 0, 0, size, size*0.65, 6);
+  ctx.fillStyle = '#215F9A';
+  ctx.fill();
+  // roof
+  ctx.fillStyle = '#A6CAEC';
+  ctx.beginPath();
+  ctx.moveTo(-2, 0);
+  ctx.lineTo(size/2, -size*0.5);
+  ctx.lineTo(size+2, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+// draw puppy at pixel coords
+function drawPuppyAt(x, y) {
+  ctx.save();
+  ctx.translate(x, y);
+
+  // BODY: rectangle, centered on (0,0) with offset down
+  ctx.fillStyle = '#E3C7AB';
+  ctx.fillRect(-16, -8, 30, 20); // width 30, height 20, lower than center
+
+// PAWS: small rectangles at bottom corners of body
+  ctx.fillStyle = '#C79F7D'; // slightly darker for paws
+  ctx.fillRect(-16, 12, 8, 6); // left front paw
+  ctx.fillRect(6, 12, 8, 6);   // right front paw
+  ctx.fillRect(-16, 18, 8, 6); // left back paw
+  ctx.fillRect(6, 18, 8, 6);   // right back paw
+
+  // HEAD: rectangle, above body
+  ctx.fillStyle = '#E3C7AB';
+  ctx.fillRect(-10, -22, 20, 12); // width 20, height 12, top above body
+
+  // EARS: parallelograms, sticking out from head
+  ctx.fillStyle = '#23170B';
+
+  // Left ear
+  ctx.beginPath();
+  ctx.moveTo(-10, -22);  // top-left of head
+  ctx.lineTo(-18, -28);  // top of ear
+  ctx.lineTo(-16, -28);  // bottom-right of ear
+  ctx.lineTo(-8, -22);   // bottom-left of ear
+  ctx.closePath();
+  ctx.fill();
+
+  // Right ear
+  ctx.beginPath();
+  ctx.moveTo(10, -22);   // top-right of head
+  ctx.lineTo(18, -28);   // top of ear
+  ctx.lineTo(16, -28);   // bottom-left of ear
+  ctx.lineTo(8, -22);    // bottom-right of ear
+  ctx.closePath();
+  ctx.fill();
+
+  // Eyes: small rectangles
+  ctx.fillStyle = '#000';
+  ctx.fillRect(-5, -20, 3, 3); // left eye
+  ctx.fillRect(2, -20, 3, 3);  // right eye
+
+ // TAIL: small rectangle extending from back of body
+  ctx.fillStyle = '#E3C7AB';
+  ctx.fillRect(16, 8, 6, 3); // tail to right of body
+
+  ctx.restore();
+}
+
+// animate any pet object (cat or puppy) to a grid coordinate
+// (non-invasive: keeps animateCatTo as-is; this is a new function)
+function animatePetTo(petObj, tx, ty, onComplete){
+  const target = g2p(tx, ty);
+  const intermediate = { x: g2p(tx, 0).x, y: origin.y };
+  const start = { x: petObj.x, y: petObj.y };
+  const steps = 80; // slower than original cat default; adjust if desired
+  let step = 0;
+  let state = {
+    phase: 'toX',
+    start,
+    intermediate,
+    target,
+    step,
+    steps,
+    onComplete,
+    pet: petObj
+  };
+
+  function stepAnimPet(){
+    if(!state) return;
+    if(state.phase === 'toX'){
+      const t = Math.min(1, (state.step+1)/state.steps);
+      state.pet.x = lerp(state.start.x, state.intermediate.x, easeInOutQuad(t));
+      state.pet.y = lerp(state.start.y, state.intermediate.y, easeInOutQuad(t));
+      state.step++;
+      renderScene(); // reuse same render function (it will draw correct pet)
+      if(state.step >= state.steps){
+        state.phase = 'toY';
+        state.step = 0;
+        state.start = { x: state.pet.x, y: state.pet.y };
+        requestAnimationFrame(stepAnimPet);
+      } else requestAnimationFrame(stepAnimPet);
+    } else if(state.phase === 'toY'){
+      const t = Math.min(1, (state.step+1)/state.steps);
+      state.pet.x = lerp(state.start.x, state.target.x, easeInOutQuad(t));
+      state.pet.y = lerp(state.start.y, state.target.y, easeInOutQuad(t));
+      state.step++;
+      renderScene();
+      if(state.step >= state.steps){
+        const cb = state.onComplete;
+        state = null;
+        if(cb) cb();
+      } else requestAnimationFrame(stepAnimPet);
+    }
+  }
+  requestAnimationFrame(stepAnimPet);
+}
+
+// update UI texts for current level
+function updateLevelUI(){
+  renderStars(); // existing function will still use `level`
+  if(level === 1){
+    directionsEl.innerText = 'Level 1 — Help the cat find his litter box. Type in the coordinates of the litter box in the space at the bottom of the graph in the format (x, y)';
+    document.getElementById('questionLabel').innerText = 'What are the coordinates of the litter box?';
+    inputEl.placeholder = '(x, y) — use integers';
+    nextLevelBtn.style.display = 'inline-block';
+  } else {
+    directionsEl.innerText = 'Level 2 — Help the puppy find his doghouse. Type in the coordinate of the doghouse in the space at the bottom of the graph in the format (x, y)';
+    document.getElementById('questionLabel').innerText = 'What are the coordinates of the doghouse?';
+    inputEl.placeholder = '(x, y) — use integers (any quadrant, not on axis)';
+    // Hide the Next Level button during Level 2
+    nextLevelBtn.style.display = 'none';
+  }
+}
+
+const directionsEl = document.getElementById('directions');
+const feedbackEl = document.getElementById('feedback');
+const inputEl = document.getElementById('coordInput');
+const submitBtn = document.getElementById('submitBtn');
+const nextProblemBtn = document.getElementById('nextProblemBtn');
+const nextLevelBtn = document.getElementById('nextLevelBtn');
+const level2Screen = document.getElementById('level2');
+const returnToL1Btn = document.getElementById('returnToLevel1');
+
+// Initialize
+directionsEl.innerText = 'Level 1 — Help the cat find his litter box. Type in the coordinates of the litter box in the space at the bottom of the graph in the format (x, y)';
+renderStars();
+
+// helper: grid->pixel
+function g2p(gx, gy){
+  // gx,gy are integers in -10..10
+  const px = origin.x + gx * scale;
+  const py = origin.y - gy * scale;
+  return { x: px, y: py };
+}
+
+// helper: pixel->grid (rarely used)
+function p2g(px, py){
+  const gx = Math.round((px - origin.x) / scale);
+  const gy = Math.round((origin.y - py) / scale);
+  return { gx, gy };
+}
+
+// pick a new litter box location in quadrant 1 at integer coords 1..10
+function placeRandomLitter(){
+  litter.gx = randInt(1,10);
+  litter.gy = randInt(1,10);
+  totalProblems++;
+}
+
+// random integer inclusive
+function randInt(a,b){
+  return Math.floor(Math.random() * (b - a + 1)) + a;
+}
+
+// draw background bedroom faint
+function drawBackground(){
+  // fill faint background
+  ctx.clearRect(0,0,W,H);
+
+  // faint bedroom shapes behind the graph (low alpha)
+  ctx.save();
+  ctx.globalAlpha = 0.12;
+  // floor
+  ctx.fillStyle = '#e7eef8';
+  ctx.fillRect(0, H*0.65, W, H*0.35);
+
+  // bed to left (simple rectangle + pillow)
+  const bedX = 28, bedY = H*0.58, bedW = 220, bedH = 110;
+  roundRect(ctx, bedX, bedY, bedW, bedH, 8);
+  ctx.fillStyle = '#dfefff';
+  ctx.fill();
+
+  // pillow
+  ctx.fillStyle = '#f8fbff';
+  roundRect(ctx, bedX+12, bedY+8, 80, 32, 6);
+  ctx.fill();
+
+  // dresser to right
+  const dresserX = W - 160, dresserY = H*0.56, dresserW = 120, dresserH = 140;
+  roundRect(ctx, dresserX, dresserY, dresserW, dresserH, 6);
+  ctx.fillStyle = '#e6dcd6';
+  ctx.fill();
+
+  // window behind bed (wall)
+  const winX = 80, winY = 40, winW = 110, winH = 70;
+  roundRect(ctx, winX, winY, winW, winH, 6);
+  ctx.fillStyle = '#f8fbff';
+  ctx.fill();
+
+  // curtains
+  ctx.fillStyle = '#f1d2d2';
+  roundRect(ctx, winX-18, winY, 20, winH, 6);
+  ctx.fill();
+  roundRect(ctx, winX+winW-2, winY, 20, winH, 6);
+  ctx.fill();
+
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+// draw grid and axes
+function drawGrid(){
+  // grid background slightly transparent white
+  ctx.save();
+  ctx.translate(0,0);
+
+  // light gridlines
+  ctx.strokeStyle = '#dce7f6';
+  ctx.lineWidth = 1;
+  for(let i = -10; i <= 10; i++){
+    const p1 = g2p(i, -10);
+    const p2 = g2p(i, 10);
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+  }
+  for(let j = -10; j <= 10; j++){
+    const p1 = g2p(-10, j);
+    const p2 = g2p(10, j);
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+  }
+
+  // axes thicker and darker
+  ctx.strokeStyle = '#2b2b2b';
+  ctx.lineWidth = 2.4;
+  // x-axis y=0
+  const x1 = g2p(-10,0), x2 = g2p(10,0);
+  ctx.beginPath(); ctx.moveTo(x1.x, x1.y); ctx.lineTo(x2.x, x2.y); ctx.stroke();
+  // y-axis x=0
+  const y1 = g2p(0,-10), y2 = g2p(0,10);
+  ctx.beginPath(); ctx.moveTo(y1.x, y1.y); ctx.lineTo(y2.x, y2.y); ctx.stroke();
+
+  // axis ticks and labels
+  ctx.fillStyle = '#333';
+  ctx.font = '12px system-ui';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  for(let i=-10;i<=10;i++){
+    if(i===0) continue;
+    const p = g2p(i,0);
+    ctx.fillText(i.toString(), p.x, p.y + 6);
+  }
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  for(let j=-10;j<=10;j++){
+    if(j===0) continue;
+    const p = g2p(0,j);
+    ctx.fillText(j.toString(), p.x - 8, p.y);
+  }
+
+  ctx.restore();
+}
+
+// draw highlighted path from origin to correct litter box
+function drawHighlightPath(targetGx, targetGy){
+  const originPx = g2p(0,0);
+  const targetPx = g2p(targetGx, targetGy);
+  
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,0,0,0.7)'; // red highlight
+  ctx.lineWidth = 4;
+  ctx.setLineDash([8,4]); // dashed line for effect
+
+  // horizontal line (x-axis)
+  ctx.beginPath();
+  ctx.moveTo(originPx.x, originPx.y);
+  ctx.lineTo(targetPx.x, originPx.y);
+  ctx.stroke();
+
+  // vertical line to litter box
+  ctx.beginPath();
+  ctx.moveTo(targetPx.x, originPx.y);
+  ctx.lineTo(targetPx.x, targetPx.y);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function animateHighlightPath(targetGx, targetGy) {
+  const originPx = g2p(0,0);
+  const targetPx = g2p(targetGx, targetGy);
+
+  const totalFrames = 60; // more frames = slower animation
+  let frame = 0;
+
+  function step() {
+    renderScene(); // redraw background, cat, litter box
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,0,0,0.7)';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([8,4]);
+
+    // horizontal part
+    ctx.beginPath();
+    ctx.moveTo(originPx.x, originPx.y);
+    const hx = originPx.x + (targetPx.x - originPx.x) * Math.min(1, frame / totalFrames);
+    ctx.lineTo(hx, originPx.y);
+    ctx.stroke();
+
+    // vertical part
+    ctx.beginPath();
+    ctx.moveTo(targetPx.x, originPx.y);
+    const hy = originPx.y + (targetPx.y - originPx.y) * Math.min(1, frame / totalFrames);
+    ctx.lineTo(targetPx.x, hy);
+    ctx.stroke();
+
+    ctx.restore();
+
+    frame++;
+    if(frame <= totalFrames) requestAnimationFrame(step);
+  }
+  step();
+}
+
+// draw litter box (simple flat drawing)
+function drawLitterBox(gx, gy){
+  const p = g2p(gx, gy);
+  const size = scale * 1.2;
+  ctx.save();
+  ctx.translate(p.x-size/2, p.y - size/3);
+  // box base
+  roundRect(ctx, 0, 0, size, size*0.55, 6);
+  ctx.fillStyle = '#d7bfa3';
+  ctx.fill();
+  // rim
+  ctx.fillStyle = '#b68c5a';
+  roundRect(ctx, 0, -4, size, 12, 6);
+  ctx.fill();
+  // scatter some litter dots lightly
+  ctx.fillStyle = '#8c6f4b';
+  for(let i=0;i<8;i++){
+    ctx.beginPath();
+    const rx = Math.random()*size*0.8 + size*0.1;
+    const ry = Math.random()*size*0.2 + size*0.2;
+    ctx.ellipse(rx, ry, 2, 1.2, 0, 0, Math.PI*2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// draw black cat at pixel coords x,y
+function drawCatAt(x,y){
+  ctx.save();
+  ctx.translate(x,y);
+  // body
+  ctx.fillStyle = '#0b0b0b';
+  ctx.beginPath();
+  ctx.ellipse(0, 10, 12, 14, 0, 0, Math.PI*2);
+  ctx.fill();
+  // head
+  ctx.beginPath();
+  ctx.ellipse(0, -8, 9, 9, 0, 0, Math.PI*2);
+  ctx.fill();
+  // ears
+  ctx.beginPath();
+  ctx.moveTo(-6, -13);
+  ctx.lineTo(-2, -19);
+  ctx.lineTo(0, -13);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(6, -13);
+  ctx.lineTo(2, -19);
+  ctx.lineTo(0, -13);
+  ctx.fill();
+  // eyes (small green)
+  ctx.fillStyle = '#76c893';
+  ctx.fillRect(-3, -10, 2, 4);
+  ctx.fillRect(2, -10, 2, 4);
+  // tail
+  ctx.strokeStyle = '#0b0b0b';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(12, 6);
+  ctx.quadraticCurveTo(26, -2, 20, -12);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+// helper roundRect
+function roundRect(ctx, x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.arcTo(x+w, y, x+w, y+h, r);
+  ctx.arcTo(x+w, y+h, x, y+h, r);
+  ctx.arcTo(x, y+h, x, y, r);
+  ctx.arcTo(x, y, x+w, y, r);
+  ctx.closePath();
+}
+
+// main render function draws background, grid, litter box and cat (cat separate)
+function renderScene(){
+  drawBackground();
+  drawGrid();
+
+  // overlay a light frame around the graph (optional)
+  ctx.save();
+  ctx.strokeStyle = 'rgba(0,0,0,0.06)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(padding-2, padding-2, GRID_COUNT*scale+4, GRID_COUNT*scale+4);
+  ctx.restore();
+
+  // draw target & pet according to level
+  if(level === 1){
+    drawLitterBox(litter.gx, litter.gy);
+    drawCatAt(cat.x, cat.y);
+  } else {
+    drawDoghouse(doghouse.gx, doghouse.gy);
+    drawPuppyAt(puppy.x, puppy.y);
+  }
+}
+
+// animate cat to target grid coordinate (move across x first, then y)
+let animState = null;
+// animate to a given grid coordinate tx,ty (grid)
+function animateCatTo(tx, ty, onComplete){
+  // compute pixel target
+  const target = g2p(tx, ty);
+  const intermediate = { x: g2p(tx, 0).x, y: origin.y }; // x-axis position at target x
+  const start = { x: cat.x, y: cat.y };
+  const steps = 80; // steps for each leg
+  let step = 0;
+  animState = {
+    phase: 'toX',
+    start,
+    intermediate,
+    target,
+    step,
+    steps,
+    onComplete
+  };
+  requestAnimationFrame(stepAnim);
+}
+
+function stepAnim(){
+  if(!animState) return;
+  const s = animState;
+  if(s.phase === 'toX'){
+    const t = Math.min(1, (s.step+1)/s.steps);
+    cat.x = lerp(s.start.x, s.intermediate.x, easeInOutQuad(t));
+    cat.y = lerp(s.start.y, s.intermediate.y, easeInOutQuad(t));
+    s.step++;
+    renderScene();
+    if(s.step >= s.steps){
+      // start toY
+      s.phase = 'toY';
+      s.step = 0;
+      s.start = { x: cat.x, y: cat.y };
+      requestAnimationFrame(stepAnim);
+    } else requestAnimationFrame(stepAnim);
+  } else if(s.phase === 'toY'){
+    const t = Math.min(1, (s.step+1)/s.steps);
+    cat.x = lerp(s.start.x, s.target.x, easeInOutQuad(t));
+    cat.y = lerp(s.start.y, s.target.y, easeInOutQuad(t));
+    s.step++;
+    renderScene();
+    if(s.step >= s.steps){
+      // finished
+      const cb = s.onComplete;
+      animState = null;
+      if(cb) cb();
+    } else requestAnimationFrame(stepAnim);
+  }
+}
+
+function lerp(a,b,t){ return a + (b-a)*t; }
+function easeInOutQuad(t){ return t<0.5 ? 2*t*t : -1 + (4-2*t)*t; }
+
+// parse coordinates input
+function parseInputCoord(str){
+  if(!str) return null;
+  // remove parentheses and extra text, then split by comma or space
+  str = str.trim();
+  // accept " ( 3 , 4 ) " "3,4" "3 4"
+  str = str.replace(/[()]/g,'');
+  // allow optional leading/trailing text - but require two numbers
+  // split on comma or whitespace
+  let parts = str.split(',');
+  if(parts.length === 1){
+    parts = str.split(/\s+/);
+  }
+  if(parts.length < 2) return null;
+  let x = parseInt(parts[0].replace(/[^\-\d]/g,''), 10);
+  let y = parseInt(parts[1].replace(/[^\-\d]/g,''), 10);
+  if(Number.isFinite(x) && Number.isFinite(y)) return { x, y };
+  return null;
+}
+
+// update star display (upper right)
+function renderStars(){
+  // simple: fill first `level` star(s)
+  const starEls = document.querySelectorAll('.star');
+  starEls.forEach((el, i)=>{
+    if(i < level) el.classList.add('active'); else el.classList.remove('active');
+  });
+}
+
+function playCorrectSound() {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.2, ctx.currentTime);
+  gain.connect(ctx.destination);
+
+  const notes = [880, 1040, 1240]; // three ascending notes (Hz)
+  const duration = 0.2; // each note 200ms
+  let startTime = ctx.currentTime;
+
+  notes.forEach((freq) => {
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, startTime);
+    osc.connect(gain);
+    osc.start(startTime);
+    osc.stop(startTime + duration);
+    startTime += duration; // next note plays after previous
+  });
+}
+
+function playWrongSound() {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.2, ctx.currentTime);
+  gain.connect(ctx.destination);
+
+  // Classic "defeat/failure" sound: descending two notes
+  const notes = [440, 220]; // Hz
+  const duration = 0.3; // 300ms each
+  let startTime = ctx.currentTime;
+
+  notes.forEach(freq => {
+    const osc = ctx.createOscillator();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(freq, startTime);
+    osc.connect(gain);
+    osc.start(startTime);
+    osc.stop(startTime + duration);
+    startTime += duration;
+  });
+}
+
+// check answer logic
+function handleSubmit(){
+  const raw = inputEl.value.trim();
+  const parsed = parseInputCoord(raw);
+  if(!parsed){
+    feedbackEl.innerText = 'Please enter coordinates in the format (x, y) with integers.';
+    return;
+  }
+  const userX = parsed.x, userY = parsed.y;
+  const targetX = litter.gx, targetY = litter.gy;
+
+if (level === 1) {
+  // <-- **EXISTING Level 1 code should remain exactly as it is** -->
+  // increment counters handled by correct/wrong handling
+  if(userX === targetX && userY === targetY){
+    // correct exact
+    feedbackEl.innerText = "Great job! Thank you for helping the cat find its litter box.";
+    // animate cat to litter box, then increment correct count
+    animateCatTo(targetX, targetY, ()=>{
+      playCorrectSound(); // <— new beep
+      correctCount++;
+      checkAutoAdvance();
+    });
+  } else if (userX === targetY && userY === targetX){
+    // swapped
+    feedbackEl.innerText = "You are close. You have the correct numbers but in the wrong order. The correct coordinates are (" + targetX + ", " + targetY + "). Remember the x-coordinate is first and shows movement to right from the origin. The y-coordinate is second and shows movement up to the correct location. The cat traveled the point where your coordinates are located. The red path shows the path the cat should have taken with the correct coordinates.";
+
+    playWrongSound(); // <--- new chime
+
+    // animate cat to the incorrect coordinates typed
+    animateCatTo(userX, userY, ()=>{
+  // After cat reaches incorrect coordinates, wait a bit, then show highlighted path
+  setTimeout(() => {
+    renderScene(); // redraw background & grid
+    animateHighlightPath(litter.gx, litter.gy); // animate the path instead of just appear
+  }, 500); // 500ms pause
+});
+  } else {
+    // incorrect numbers
+    feedbackEl.innerText = "Sorry, the correct coordinates for the litter box are (" + targetX + ", " + targetY + "). Remember the x-coordinate is first and shows movement to right from the origin. The y-coordinate is second and shows movement up to the correct location. The cat traveled the point where your coordinates are located. The red path shows the path the cat should have taken with the correct coordinates.";
+
+    playWrongSound(); // <--- new chime
+
+    animateCatTo(userX, userY, ()=>{
+  // After cat reaches incorrect coordinates, wait a bit, then show highlighted path
+  setTimeout(() => {
+    renderScene(); // redraw background & grid
+    animateHighlightPath(litter.gx, litter.gy); // animate the path instead of just appear
+  }, 500); // 500ms pause
+});
+  }
+} else {
+  // LEVEL 2 (puppy/doghouse) logic -- modeled on your Level 1 behavior
+  const tx = doghouse.gx, ty = doghouse.gy;
+  if(userX === tx && userY === ty){
+    feedbackEl.innerText = "Great job! Thank you for helping the puppy find its doghouse.";
+    // animate puppy to doghouse then play good sound, increment count
+    animatePetTo(puppy, tx, ty, ()=>{
+      playCorrectSound(); // same chime as level1
+      correctCount++;
+      checkAutoAdvance();
+    });
+  } else if (userX === ty && userY === tx){
+    // swapped coords
+    feedbackEl.innerText = "You are close. You have the correct numbers but in the wrong order. The correct coordinates are (" + tx + ", " + ty + ").";
+    // move puppy to the incorrect coords typed, then show path after arrival
+    animatePetTo(puppy, userX, userY, ()=>{
+      playWrongSound(); // wrong-answer chime
+      setTimeout(()=>{
+        renderScene();
+        animateHighlightPath(tx, ty); // reuse your highlight path animation
+      }, 400); // slight pause after puppy arrives
+    });
+  } else {
+    // wrong numbers
+    feedbackEl.innerText = "Sorry, the correct coordinates for the doghouse are (" + tx + ", " + ty + ").";
+    animatePetTo(puppy, userX, userY, ()=>{
+      playWrongSound();
+      setTimeout(()=>{
+        renderScene();
+        animateHighlightPath(tx, ty);
+      }, 400);
+    });
+  }
+}
+}
+
+function showLevel2CompletionMessage() {
+  // Show message on screen
+  feedbackEl.innerHTML = `
+    🎉 Awesome work! You’ve completed three Level 2 problems.<br><br>
+    You can keep working on Level 2 problems,<br>
+    return to Level 1, or close the game and go back to the Amplify activity.
+  `;
+
+  // Create and show Return to Level 1 button (if not already there)
+  const returnBtn = document.createElement('button');
+  returnBtn.textContent = "Return to Level 1";
+  returnBtn.className = "btn-secondary";
+  returnBtn.style.marginTop = "10px";
+  returnBtn.onclick = () => {
+    level = 1;
+    correctCount = 0;
+    totalProblems = 0;
+    cat = { gx: 0, gy: 0, x: origin.x, y: origin.y };
+    placeRandomTargetForLevel(1);
+    updateLevelUI();
+    feedbackEl.innerText = "";
+    renderScene();
+  };
+  feedbackEl.appendChild(returnBtn);
+}
+
+function showLevel2CompletionMessage() {
+  feedbackEl.innerHTML = `
+    🎉 Awesome work! You’ve completed three Level 2 problems.<br><br>
+    You can keep working on Level 2 problems,<br>
+    return to Level 1, or close the game and go back to the Amplify activity.
+  `;
+
+  const returnBtn = document.createElement('button');
+  returnBtn.textContent = "Return to Level 1";
+  returnBtn.className = "btn-secondary";
+  returnBtn.style.marginTop = "10px";
+  returnBtn.onclick = () => {
+    level = 1;
+    correctCount = 0;
+    totalProblems = 0;
+    cat = { gx: 0, gy: 0, x: origin.x, y: origin.y };
+    placeRandomTargetForLevel(1);
+    updateLevelUI();
+    feedbackEl.innerText = "";
+    renderScene();
+  };
+  feedbackEl.appendChild(returnBtn);
+}
+
+// check for automatic level advance 
+function checkAutoAdvance() {
+  if (correctCount >= 3) {
+    // Delay to allow players to read feedback first
+    setTimeout(() => {
+      if (level === 1) {
+        // Move automatically to Level 2
+        goToNextLevel();
+      } else if (level === 2) {
+        // Show completion message for Level 2
+        showLevel2CompletionMessage();
+      }
+    }, 6000); // delay — adjust as needed
+  }
+}
+
+// reset to new problem (new litter box), cat returns to origin instantly
+function nextProblem(){
+ // reset pet(s) to origin immediately
+  const p = g2p(0,0);
+  cat.x = p.x; cat.y = p.y;
+  puppy.x = p.x; puppy.y = p.y;
+
+  placeRandomTargetForLevel(level); // place the correct target for the current level
+  inputEl.value = '';
+  feedbackEl.innerText = '';
+  updateLevelUI(); // update direction/question if level changed
+  renderScene();
+}
+
+function goToNextLevel(){
+  level = 2;               // explicitly set level 2
+  correctCount = 0;        // reset correct answers for Level 2
+  totalProblems = 0;
+
+  renderStars();           // update stars to show Level 2 active
+
+  // Ensure main UI is visible
+  document.querySelector('.controls').style.display = 'flex';
+  document.querySelector('.canvas-wrap').style.display = 'flex';
+  document.querySelector('.top-row').style.display = 'flex';
+  level2Screen.style.display = 'none'; // hide placeholder if it was visible
+
+  // Update header and instructions
+  document.querySelector('h1').innerText = 'Location Station: Help them find the correct Location';
+  updateLevelUI();
+
+  // place a new doghouse for Level 2
+  placeRandomTargetForLevel(level);
+
+  // reset puppy to origin
+  const originP = g2p(0,0);
+  puppy.x = originP.x;
+  puppy.y = originP.y;
+
+  // clear input and feedback
+  inputEl.value = '';
+  feedbackEl.innerText = '';
+
+  renderScene(); // draw initial Level 2 scene
+}
+
+// go back to level 1 (for demo)
+function returnToLevel1(){
+  level = 1;
+  renderStars();
+  level2Screen.style.display = 'none';
+  document.querySelector('.controls').style.display = 'flex';
+  document.querySelector('.canvas-wrap').style.display = 'flex';
+  document.querySelector('.top-row').style.display = 'flex';
+  document.querySelector('h1').innerText = 'Location Station: Help them find the correct Location';
+  // reset counts
+  correctCount = 0;
+  totalProblems = 0;
+  nextProblem();
+}
+
+// wire controls
+submitBtn.addEventListener('click', ()=>{
+  handleSubmit();
+});
+inputEl.addEventListener('keydown', (e)=>{
+  if(e.key === 'Enter') handleSubmit();
+});
+nextProblemBtn.addEventListener('click', ()=>{
+  nextProblem();
+});
+nextLevelBtn.addEventListener('click', ()=>{
+  goToNextLevel();
+});
+returnToL1Btn.addEventListener('click', ()=>{
+  returnToLevel1();
+});
+
+// initial setup (supporting multi-level)
+placeRandomTargetForLevel(level);            // places litter OR doghouse depending on level
+const originP = g2p(0,0);
+cat.x = originP.x; cat.y = originP.y;
+puppy.x = originP.x; puppy.y = originP.y;    // ensure puppy starts at origin too
+updateLevelUI();                             // set directions + question text
+renderScene();
+
+// When a new litter box is placed, visually we want the litter box to be within the squares (integer coordinates).
+// nextProblem() already takes care of that. If user inputs coordinates off-grid, the cat will still animate to those coordinates
+// (they will be mapped even if outside -10..10). If you prefer to clamp, add checks in animateCatTo.
+
+// Accessibility: indicate focus outlines
+document.addEventListener('keydown', (e)=>{
+  if(e.key === 'Tab') document.body.classList.add('show-focus');
+});
+
+// small niceties: clicking canvas focuses input
+canvas.addEventListener('click', ()=> inputEl.focus());
+
+</script>
+</body>
+</html>
